@@ -1,5 +1,6 @@
 package minihud.event;
 
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import javax.annotation.Nullable;
 import com.google.gson.JsonElement;
@@ -10,6 +11,7 @@ import net.minecraft.client.multiplayer.WorldClient;
 import malilib.config.util.ConfigUtils;
 import malilib.util.StringUtils;
 import malilib.util.data.json.JsonUtils;
+import minihud.MiniHud;
 import minihud.Reference;
 import minihud.data.DataStorage;
 import minihud.renderer.OverlayRenderer;
@@ -46,17 +48,31 @@ public class ClientWorldChangeHandler implements malilib.event.ClientWorldChange
 
     private void writeDataPerDimension()
     {
+        Path file = getCurrentStorageFile(false);
+
+        if (file == null)
+        {
+            return;
+        }
+
         JsonObject root = new JsonObject();
 
         root.add("shapes", ShapeManager.INSTANCE.toJson());
         root.add("data_storage", DataStorage.INSTANCE.toJson());
 
-        JsonUtils.writeJsonToFile(root, getCurrentStorageFile(false));
+        JsonUtils.writeJsonToFile(root, file);
     }
 
     private void readStoredDataPerDimension()
     {
-        JsonElement element = JsonUtils.parseJsonFile(getCurrentStorageFile(false));
+        Path file = getCurrentStorageFile(false);
+
+        if (file == null)
+        {
+            return;
+        }
+
+        JsonElement element = JsonUtils.parseJsonFile(file);
 
         if (element != null)
         {
@@ -65,9 +81,21 @@ public class ClientWorldChangeHandler implements malilib.event.ClientWorldChange
         }
     }
 
+    @Nullable
     public static Path getCurrentStorageFile(boolean globalData)
     {
         String fileName = StringUtils.getStorageFileName(globalData, "", ".json", Reference.MOD_ID + "_default");
-        return ConfigUtils.createAndGetConfigDirectory(Reference.MOD_ID).resolve(fileName);
+        Path directory = ConfigUtils.createAndGetConfigDirectory(Reference.MOD_ID);
+
+        try
+        {
+            return directory.resolve(fileName);
+        }
+        catch (InvalidPathException e)
+        {
+            // A shared fallback file could overwrite data belonging to another world.
+            MiniHud.LOGGER.warn("Skipping MiniHUD storage for this world: {}", e.getReason());
+            return null;
+        }
     }
 }
